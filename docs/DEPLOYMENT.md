@@ -1,8 +1,8 @@
 # Vercel 部署
 
-2026-10-09：0.3.0 已部署到用户团队 **johnsimthstar-5118**。正式首页：[Personal Knowledge Universe](https://personal-knowledge-universe-seven.vercel.app)，后台：[Knowledge Studio](https://personal-knowledge-universe-seven.vercel.app/studio)。
+2026-10-10：0.4.0 已部署到用户团队 **johnsimthstar-5118**。正式首页：[Personal Knowledge Universe](https://personal-knowledge-universe-seven.vercel.app)，后台：[Knowledge Studio](https://personal-knowledge-universe-seven.vercel.app/studio)。
 
-项目 personal-knowledge-universe，ID prj_HEpK0mCh9MRFG5ydoZLkj8A7pEsl，团队 ID team_1Y54xqoHocxnRbrW8IL1sbR6。当前生产部署 **dpl_E1T8bmAAmo2RLsEtTrHYYBJzv7W9** 已 READY，正式域名已绑定，包含关闭管理员注册入口的修复。证据 artifacts/login-fix-ready.log；七组升级原始部署证据保留在 artifacts/v03-vercel-delivery-ready.log。
+项目 personal-knowledge-universe，ID prj_HEpK0mCh9MRFG5ydoZLkj8A7pEsl，团队 ID team_1Y54xqoHocxnRbrW8IL1sbR6。0.4 首次正式部署 **dpl_HEtS9v7xDnRPe6R6a2he25tc1zCK** 已 READY 并绑定正式域名；证据 artifacts/v04-production-ready.log。此前 0.3 历史见 STATUS-v03.md。
 
 ## 已准备
 
@@ -11,7 +11,7 @@
 - 云端 SSR 直接按匿名权限读取 Supabase，不依赖 localhost:3001。
 - `.vercelignore`：排除本地数据库、备份、环境文件、工具状态、日志、测试产物、.vercel 登录配置及本机 dist/.astro 编译产物。
 
-0.3 本地构建、41 项后端测试、12 项完整浏览器测试和插件下载专项已通过。Supabase 迁移 20261009010717_knowledge_workbench_v03 已应用并通过真实角色测试。最终公网验收记录见 artifacts/v03-production-verification.json；此前 0.2 公网证据保存在 vercel-browser-check.log 和 vercel-production-verification.json。
+0.4 GitHub CI 的 76 项后端测试、17 项浏览器测试和生产构建全部通过。Supabase 核心、MFA 和备份权限迁移已应用并通过真实角色测试。公网验收见 artifacts/v04-production-verification.json；备份恢复演练见 v04-cloud-backup-rehearsal.json。
 
 根 public/downloads/knowledge-universe-obsidian.zip 由构建脚本生成。Astro publicDir 指向根 public，不是 apps/web/public；上线后必须验证 ZIP HTTP 200 和 manifest 版本。
 
@@ -19,7 +19,7 @@
 
 ## 项目设置
 
-当前项目根目录为仓库根目录。Node.js **24.x**，框架 Other，安装命令 npm ci，构建命令 npm run build，输出目录 apps/web/dist/client。源码不公开。仓库尚未连接，本次使用官方 CLI 62.2.0 部署此目录。
+当前项目根目录为仓库根目录。Node.js **24.x**，框架 Other，安装命令 npm ci，构建命令 npm run build，输出目录 apps/web/dist/client。源码位于私有仓库 johnHuai/personal-knowledge-universe-web。首次 0.4 使用官方 CLI 62.2.0 发布，Git 自动连接的最终状态见 STATUS.md。
 
 在项目环境变量设置以下值（Preview 和 Production 均需要）：
 
@@ -52,7 +52,7 @@ Vercel MCP 连接器本次创建项目返回 403；官方 CLI 经用户浏览器
 
 已检查首页作者、文章公式、搜索、404、登录入口、移动端、静态资源、HTTPS Sitemap/RSS，以及匿名管理/导出接口的 401。.env、.env.local、数据库和 CLI 配置 URL 均返回 404。
 
-2026-10-09 最近一次查询已存在 1 个 Auth 账号。请在工作室用 john.simth.star@gmail.com 登录，需要时使用「忘记密码？」。助手未替用户触发真实找回邮件或修改密码。真实密码只由用户输入浏览器或插件，不写入测试脚本。对应 CRUD、导入、隐私逻辑及远程 RLS 的自动化证据见 STATUS.md。
+2026-10-10 最近一次查询已存在 1 个 Auth 账号。请在工作室用 john.simth.star@gmail.com 登录，需要时使用「忘记密码？」。助手未替用户触发真实找回邮件或修改密码。真实密码只由用户输入浏览器或插件，不写入测试脚本。对应 CRUD、导入、隐私逻辑及远程 RLS 的自动化证据见 STATUS.md。
 
 公网地址、域名、HTTPS 实测、邮件回调、自动备份和监控的完成状态记录在 STATUS.md。
 
@@ -75,6 +75,14 @@ Vercel MCP 连接器本次创建项目返回 403；官方 CLI 经用户浏览器
 
 函数在本项目配置最长 300 秒。附件众多、带宽较慢或达到容量上限时，单次自动归档可能超时；此时应先保留可用手动副本，未来再扩展为流式/分批归档。不要用增大 HTTP JSON 限额来绕过平台限制。
 
-验证材料：`tests/operations.test.mjs` 是本机独立备份/恢复与调度测试；`tests/supabase-backups.sql` 必须由数据库管理员放在 `BEGIN` / `ROLLBACK` 中执行，验证真实 RLS 和受限能力，测试中所有账户、附件元数据和配置均回滚。私有附件实际能否由定时请求读取，还需部署后使用存储 API 验证。
+验证材料：`tests/operations.test.mjs` 是本机独立备份/恢复与调度测试；`tests/supabase-backups.sql` 已在 `BEGIN` / `ROLLBACK` 中执行，验证真实 RLS 和受限能力，测试账户、附件元数据和配置均回滚。真实 Storage 归档上传、下载及匿名隔离通过；生产当前没有原始附件，图片/PDF 完整归档由隔离测试验证。Vercel Cron 登记启用、正式接口凭据认证及平台触发均通过。
+
+## Git 工作流与回滚
+
+私有仓库的 `.github/workflows/checks.yml` 在 push、PR 或手动触发时执行安装、Node 测试、生产构建和 Playwright。确认具体提交的 CI 通过后再将开发分支合入 main。Vercel Git 连接成功后，开发分支生成 Preview，main 生成 Production；GitHub CI 与 Vercel 构建各自运行，不能把一次构建成功等同于测试通过。
+
+发布记录保留在 GitHub Actions 与 Vercel Deployments。回退页面代码可在 Vercel 的 Deployments 选择已验收版本并执行 Rollback；0.4 首次已验收部署是 dpl_HEtS9v7xDnRPe6R6a2he25tc1zCK。回滚不回退数据库和内容，不要恢复到不兼容当前 MFA/会话校验的旧代码。CLI 可使用 `vercel rollback <deployment-id>`，并带上本项目的 scope 与 global-config；回滚后 Vercel 可能暂停自动域名提升，再发布时应明确 Promote 所需版本。
+
+恢复笔记内容使用工作室备份预检与分批恢复；先保留当前完整副本。数据库迁移不随 Git 回退自动撤销。
 
 平台约束参考 [Vercel 函数限制](https://vercel.com/docs/functions/limitations) 和 [Cron 套餐及执行精度](https://vercel.com/docs/cron-jobs/usage-and-pricing)。

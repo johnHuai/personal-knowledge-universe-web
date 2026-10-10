@@ -20,20 +20,24 @@
 
 - 全量 Node 测试 **76/76**：artifacts/v04-tests-final.log。
 - 生产构建通过，插件重新打包为 **0.4.0**：artifacts/v04-build-final.log。
-- 17 个浏览器用例全部已验证：首轮 16/17，修正旧图谱测试缺少保存步骤后专项 2/2；artifacts/v04-e2e.log、v04-e2e-retry.log。无需修改实现。
+- GitHub Linux CI 全量通过：76/76 Node 测试、生产构建、17/17 浏览器用例。运行 https://github.com/johnHuai/personal-knowledge-universe-web/actions/runs/38054219197；artifacts/v04-github-ci.log。
 - 核心与备份 SQL 角色测试通过，所有测试账号、媒体及设置回滚：tests/supabase-v03.sql、supabase-v04.sql、supabase-backups.sql。
 - 第一份真实私有云备份成功：d0a14093-e3c0-4a42-b1a4-bd1a3ad99f2e，20,043 bytes。下载后在隔离内存库恢复 8 领域、14 节点、10 关系和 2 路线；匿名 Storage 下载被拒绝。证据 artifacts/v04-cloud-backup-rehearsal.json；副本保存在 data/backups/。
 - 真实库当前无附件；图片/PDF 完整性与恢复由隔离测试验证，真实 Storage 归档上传/下载通过。没有恢复覆盖线上内容。
 
 ## 配置与发布进度
 
-迁移已应用：20261010005412_lifetime_knowledge_v04、20261010071433_scoped_backups_v04。本地历史文件名已与远程记录对齐，禁止重复初始化。
+迁移已应用：20261010005412_lifetime_knowledge_v04、20261010071433_scoped_backups_v04、20261010125901_private_backup_functions_v04。本地历史文件名已与远程记录对齐，禁止重复初始化。
 
 管理员权限在服务端与 RLS 双重验证有效且未撤销的 session_id，绑定 MFA 后要求 aal2。定时备份使用独立受限能力，不使用 service_role；密钥只存于忽略的本地文件与 Vercel Production。
 
-每周计划和生产任务凭据已配置，首次归档与恢复演练通过；正式部署后还需验证 Cron 路由和平台登记。
+每周计划和生产任务凭据已配置，首次归档与恢复演练通过。Vercel 已启用每日 UTC 02:15 的调度，由函数按每周周期判断是否生成归档；正式 Cron 匿名 401、带凭据 200，未到期正确跳过。证据 artifacts/v04-crons.json、v04-production-cron.json。
 
-用户选择的新私有仓库：https://github.com/johnHuai/personal-knowledge-universe-web。原 public pnpm/Turbo 仓库不修改。源码正准备推送，CI、Vercel 连接及正式部署仍待完成；此段在实际验收后更新。
+用户选择的新私有仓库：https://github.com/johnHuai/personal-knowledge-universe-web，源码 2c341c4 已推送，CI 通过。原 public pnpm/Turbo 仓库不修改。Vercel 登录已绑定 GitHub；私有仓库的 App 访问授权仍待完成连接验证。
+
+0.4 首次正式部署 **dpl_HEtS9v7xDnRPe6R6a2he25tc1zCK** 已 READY，绑定 https://personal-knowledge-universe-seven.vercel.app。预览 dpl_9W5RHHumGKjYwQy6mKFUZCyFxC6V 亦 READY，并通过目录、权限及插件验收。正式桌面/390px 手机验收通过，页面运行错误 0；证据 artifacts/v04-production-ready.log、v04-production-verification.json。阅读主题测试先等待页面交互就绪再点击，产品无需修改。
+
+最新 Security Advisor：两张 app_private 内部表无客户端 policy 是有意完全拒绝访问；公开特权函数告警已消除。Auth 平台仍有“泄露密码保护未启用”的既有提醒，未修改平台账号配置。
 
 ## 当前限制
 
