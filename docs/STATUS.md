@@ -31,9 +31,9 @@
 
 管理员权限在服务端与 RLS 双重验证有效且未撤销的 session_id，绑定 MFA 后要求 aal2。定时备份使用独立受限能力，不使用 service_role；密钥只存于忽略的本地文件与 Vercel Production。
 
-每周计划和生产任务凭据已配置，首次归档与恢复演练通过。Vercel 已启用每日 UTC 02:15 的调度，由函数按每周周期判断是否生成归档；正式 Cron 匿名 401、带凭据 200，未到期正确跳过。证据 artifacts/v04-crons.json、v04-production-cron.json。
+每周计划和生产任务凭据已配置，首次归档与恢复演练通过。Vercel 已启用每日 UTC 02:15 的调度，由函数按每周周期判断是否生成归档；正式 Cron 匿名 401、带凭据 200，未到期正确跳过。平台触发执行成功，证据 artifacts/v04-crons.json、v04-production-cron.json、v04-cron-platform-run.log。
 
-用户选择的新私有仓库：https://github.com/johnHuai/personal-knowledge-universe-web，源码 2c341c4 已推送，CI 通过。原 public pnpm/Turbo 仓库不修改。Vercel 登录已绑定 GitHub；私有仓库的 App 访问授权仍待完成连接验证。
+用户选择的新私有仓库：https://github.com/johnHuai/personal-knowledge-universe-web，源码与交付文档已推送，CI 通过。原 public pnpm/Turbo 仓库不修改。Vercel 已成功连接新私有仓库（artifacts/v04-git-vercel-connect.log）；开发分支对应 Preview，main 对应 Production。GitHub 测试与 Vercel 构建各自运行，合入 main 前检查对应提交的测试结论。
 
 0.4 首次正式部署 **dpl_HEtS9v7xDnRPe6R6a2he25tc1zCK** 已 READY，绑定 https://personal-knowledge-universe-seven.vercel.app。预览 dpl_9W5RHHumGKjYwQy6mKFUZCyFxC6V 亦 READY，并通过目录、权限及插件验收。正式桌面/390px 手机验收通过，页面运行错误 0；证据 artifacts/v04-production-ready.log、v04-production-verification.json。阅读主题测试先等待页面交互就绪再点击，产品无需修改。
 

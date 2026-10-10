@@ -19,7 +19,7 @@
 
 ## 项目设置
 
-当前项目根目录为仓库根目录。Node.js **24.x**，框架 Other，安装命令 npm ci，构建命令 npm run build，输出目录 apps/web/dist/client。源码位于私有仓库 johnHuai/personal-knowledge-universe-web。首次 0.4 使用官方 CLI 62.2.0 发布，Git 自动连接的最终状态见 STATUS.md。
+当前项目根目录为仓库根目录。Node.js **24.x**，框架 Other，安装命令 npm ci，构建命令 npm run build，输出目录 apps/web/dist/client。源码位于私有仓库 johnHuai/personal-knowledge-universe-web，Vercel Git 集成已连接。首次 0.4 使用官方 CLI 62.2.0 发布，后续分支和 main 分别自动生成预览与正式部署。
 
 在项目环境变量设置以下值（Preview 和 Production 均需要）：
 
