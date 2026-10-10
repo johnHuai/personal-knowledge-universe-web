@@ -1,0 +1,73 @@
+import { test, expect } from '@playwright/test';
+
+test('public home, search, graph and academic reader work together', async ({page})=>{
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.setViewportSize({width:1440,height:1000});
+  await page.goto('/');
+  await expect(page.locator('.site-header')).toHaveAttribute('data-ready','true');
+  await expect(page.getByRole('heading',{name:'让好奇心， 有迹可循。'})).toBeVisible();
+  await page.screenshot({path:'artifacts/home-desktop.png',fullPage:true});
+  await page.keyboard.press('Control+k');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('textbox',{name:'搜索知识宇宙'}).fill('流形');
+  await expect(page.locator('.search-results>button').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await page.goto('/notes/riemannian-metric');
+  await expect(page.locator('.reader-article h1')).toBeVisible();
+  await expect(page.locator('.reader-prose .katex').first()).toBeVisible();
+  await expect(page.locator('.reader-toc')).toBeVisible();
+  await page.screenshot({path:'artifacts/reader-desktop.png',fullPage:true});
+  await page.goto('/atlas');
+  await expect(page.locator('.atlas-page')).toHaveAttribute('data-ready','true');
+  await expect(page.getByRole('heading',{name:'思想，在这里相遇。'})).toBeVisible();
+  await page.getByRole('button',{name:'放大图谱'}).click();
+  await expect(page.locator('.graph-controls')).toContainText('120%');
+  await page.locator('.graph-node').first().click();
+  await expect(page.locator('.graph-detail')).toBeVisible();
+  await page.getByRole('button',{name:'聚焦相邻节点'}).click();
+  await expect(page.getByRole('button',{name:'展开全图'})).toBeVisible();
+  await page.screenshot({path:'artifacts/atlas-desktop.png',fullPage:true});
+  await page.goto('/knowledge');
+  await expect(page.locator('.knowledge-tree')).toBeVisible();
+  await page.getByRole('textbox',{name:'搜索领域'}).fill('不存在的领域词');
+  await expect(page.getByRole('heading',{name:'没有找到相应领域'})).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('mobile layout uses a relationship list and has no horizontal overflow',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await expect(page.locator('.site-header')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.hero h1')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:'artifacts/home-mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'打开导航',exact:true}).click();
+  await page.getByRole('navigation',{name:'主导航'}).getByRole('link',{name:'数字花园'}).click();
+  await expect(page.getByRole('heading',{name:'让想法慢慢生长。'})).toBeVisible();
+  await page.goto('/atlas');
+  await expect(page.locator('.atlas-page')).toHaveAttribute('data-ready','true');
+  await expect(page.locator('.graph-list')).toBeVisible();
+  await expect(page.locator('.atlas-canvas')).not.toBeVisible();
+  await page.locator('.graph-list>button').first().click();
+  await expect(page.locator('.graph-detail')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.goto('/notes/riemannian-metric');
+  await expect(page.locator('.reader-mobile-toc')).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
+  await page.screenshot({path:'artifacts/reader-mobile.png',fullPage:true});
+});
+
+test('public pages are server rendered and unknown routes return 404',async({request})=>{
+  const home=await request.get('/');
+  expect(home.status()).toBe(200);
+  expect(await home.text()).toContain('让好奇心');
+  const note=await request.get('/notes/riemannian-metric');
+  expect(note.status()).toBe(200);
+  expect(await note.text()).toContain('katex');
+  expect(await note.text()).toContain('<article');
+  const missing=await request.get('/missing-page');
+  expect(missing.status()).toBe(404);
+  const hidden=await request.get('/notes/not-a-public-note');
+  expect(hidden.status()).toBe(404);
+});

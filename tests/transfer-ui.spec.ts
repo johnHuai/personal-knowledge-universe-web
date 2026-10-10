@@ -1,0 +1,13 @@
+import {test,expect} from '@playwright/test';
+import {readFile} from 'node:fs/promises';
+import {unzipSync,strFromU8} from 'fflate';
+test('complete backup ZIP restores note content and its image without leaking the draft',async({page})=>{
+ test.setTimeout(120000);const pluginResponse=await page.request.get('/downloads/knowledge-universe-obsidian.zip');expect(pluginResponse.status()).toBe(200);const plugin=unzipSync(new Uint8Array(await pluginResponse.body()));expect(JSON.parse(strFromU8(plugin['knowledge-universe/manifest.json'])).version).toBe('0.4.0');await page.goto('/studio');await page.getByLabel(/管理员密码/).fill('studio-e2e-passphrase-2026');await page.getByRole('button',{name:/^(创建工作室|进入工作室)$/}).click();await expect(page.getByRole('heading',{name:'知识从这里生长'})).toBeVisible();
+ const image=await(await page.request.post('/api/media',{data:{name:'backup-figure.png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4xQAAAAASUVORK5CYII='}})).json();
+ const entry=await(await page.request.post('/api/entries',{data:{title:'Backup note',slug:`backup-${Date.now()}`,type:'note',domainId:'mathematics',body:`Backup original ![figure](/api/media/${image.id})`,status:'draft',visibility:'private'}})).json();
+ await page.getByRole('navigation',{name:'工作室导航'}).getByRole('button',{name:'导入与备份',exact:true}).click();
+ const downloadEvent=page.waitForEvent('download');await page.getByRole('button',{name:'下载完整备份 ZIP',exact:true}).click();const downloaded=await downloadEvent;const bytes=await readFile((await downloaded.path())!);const archive=unzipSync(bytes);const manifest=JSON.parse(strFromU8(archive['universe.json']));expect(manifest.media.some((item:{id:string})=>item.id===image.id)).toBe(true);expect(Object.keys(archive).some(path=>path.includes(image.id))).toBe(true);expect(archive[`notes/${entry.slug}.md`]).toBeTruthy();
+ await page.request.put(`/api/entries/${entry.id}`,{data:{body:'After backup edit'}});
+ await page.getByLabel('选择完整备份 ZIP').setInputFiles({name:'backup.zip',mimeType:'application/zip',buffer:bytes});await expect(page.locator('.backup-preview')).toBeVisible();await page.getByRole('checkbox',{name:'我已保存当前备份，并确认恢复上述内容和发布状态'}).check();await page.getByRole('button',{name:'确认恢复备份',exact:true}).click();await expect(page.locator('.studio-notice')).toContainText('完整备份已恢复');
+ const restored=await(await page.request.get(`/api/workbench/entries/${entry.id}`)).json();expect(restored.entry.body).toContain('Backup original');expect(restored.entry.body).not.toContain(image.id);const path=restored.entry.body.match(/\/api\/media\/[0-9a-f-]+/)![0];expect((await page.request.get(path)).status()).toBe(200);expect((await page.request.get(`/api/public/entries/${entry.slug}`)).status()).toBe(404);
+});

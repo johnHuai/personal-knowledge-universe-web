@@ -1,0 +1,56 @@
+---
+import App from '../app/App';
+import { readPublicState, readPublicEntry } from '../server/public-data';
+const routePath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+let initialData = null;
+let selectedEntry = null;
+try {
+  initialData = await readPublicState();
+  if (routePath.startsWith('/notes/')) {
+    selectedEntry = await readPublicEntry(decodeURIComponent(routePath.slice(7)));
+    if (!selectedEntry) Astro.response.status = 404;
+  }
+} catch { Astro.response.status = 503; }
+let decodedPath = routePath;
+try { decodedPath = decodeURI(decodedPath); } catch { Astro.response.status = 404; }
+if (selectedEntry && decodedPath.startsWith('/notes/') && decodedPath.slice(7) !== selectedEntry.slug) {
+  const redirect = Astro.redirect(`/notes/${encodeURIComponent(selectedEntry.slug)}${Astro.url.search}`, 301);
+  redirect.headers.set('Cache-Control', 'no-store');
+  if (selectedEntry.visibility === 'unlisted') redirect.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return redirect;
+}
+const historicalDomain = decodedPath.startsWith('/domains/') ? initialData?.aliases?.domains[decodedPath.slice(9)] : null;
+if (historicalDomain && historicalDomain !== decodedPath.slice(9)) return Astro.redirect(`/domains/${encodeURIComponent(historicalDomain)}${Astro.url.search}`, 301);
+const domain = initialData?.domains.find((d: {slug:string}) => decodedPath === `/domains/${d.slug}`);
+const collectionId=decodedPath.startsWith('/collections/')?decodedPath.slice(13):null;
+const collection=(initialData as any)?.presentation?.collections?.find((item:{id:string})=>item.id===collectionId);
+if(collectionId&&!collection)Astro.response.status=404;
+const title = selectedEntry?.title || collection?.title || domain?.name || initialData?.settings?.title || '知域';
+const description = selectedEntry?.summary || collection?.description || domain?.description || initialData?.settings?.subtitle || '一个不断生长的个人知识宇宙';
+const privatePage = routePath.startsWith('/studio') || selectedEntry?.visibility === 'unlisted';
+if (privatePage) Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+const canonicalPath = selectedEntry ? `/notes/${encodeURIComponent(selectedEntry.slug)}` : routePath;
+const canonical = new URL(canonicalPath, process.env.PUBLIC_SITE_URL || Astro.url.origin).href;
+const known = /^\/(?:$|explore\/?$|knowledge\/?$|atlas\/?$|garden\/?$|blog\/?$|projects\/?$|collections(?:\/[^/]+)?\/?$|resources\/?$|roadmaps\/?$|about\/?$|studio(?:\/.*)?$|notes\/[^/]+\/?$|domains\/[^/]+\/?$|library\/[^/]+\/?$)/.test(Astro.url.pathname);
+if (!known || (Astro.url.pathname.startsWith('/domains/') && !domain)) Astro.response.status = 404;
+Astro.response.headers.set('Cache-Control','no-store');
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b0e14" />
+    <meta name="description" content={description} />
+    <meta name="author" content={initialData?.settings?.author || ''} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={selectedEntry ? 'article' : 'website'} />
+    {privatePage && <meta name="robots" content="noindex, nofollow" />}
+    {!privatePage && Astro.response.status === 200 && <link rel="canonical" href={canonical} />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate" type="application/rss+xml" title="知域 · 随笔" href="/feed.xml" />
+    <title>{title} · Knowledge Universe</title>
+  </head>
+  <body><App client:load path={Astro.url.pathname} initialData={initialData} initialEntry={selectedEntry} /></body>
+</html>

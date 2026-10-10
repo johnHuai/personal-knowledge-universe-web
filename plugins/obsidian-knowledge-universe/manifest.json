@@ -1,0 +1,1 @@
+{"id":"knowledge-universe","name":"Knowledge Universe","version":"0.4.0","minAppVersion":"1.5.0","description":"预览同步 Markdown、图片、PDF 与双链，支持待同步列表、逐文件日志、失败重试、忽略规则和双因素认证。","author":"刘怀睿","authorUrl":"https://personal-knowledge-universe-seven.vercel.app","isDesktopOnly":false}

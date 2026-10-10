@@ -1,0 +1,71 @@
+import { test, expect } from '@playwright/test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import type { Entry } from '@universe/knowledge';
+
+test('Obsidian folder imports images, updates the same note, and respects publication', async ({ page, playwright }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'universe-vault-browser-'));
+  const anonymous = await playwright.request.newContext({ baseURL: 'http://127.0.0.1:5173' });
+  try {
+    mkdirSync(join(folder, 'Geometry')); mkdirSync(join(folder, 'images'));
+    const notePath = join(folder, 'Geometry', '曲率.md');
+    writeFileSync(notePath, '# 附件笔记\n\n![[../images/figure.png]]\n\n第一版。');
+    writeFileSync(join(folder, 'images', 'figure.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4xQAAAAASUVORK5CYII=', 'base64'));
+    await page.goto('/studio');
+    await page.getByLabel(/管理员密码/).fill('studio-e2e-passphrase-2026');
+    await page.getByRole('button', { name: /^(创建工作室|进入工作室)$/ }).click();
+    const source = `Browser Vault ${Date.now()}`;
+    const openImport = async () => { await page.getByRole('navigation', { name: '工作室导航' }).getByRole('button', { name: '导入与备份', exact: true }).click(); await page.getByLabel('知识库名称（重复导入时保持一致）', { exact: true }).fill(source); await page.getByLabel('导入到领域', { exact: true }).selectOption('mathematics'); };
+    await openImport();
+    const pickFolder = async () => page.getByLabel('选择 Obsidian 文件夹', { exact: true }).setInputFiles(folder);
+    await pickFolder();
+    await expect(page.getByRole('heading', { name: '导入预览 · 1 个文件' })).toBeVisible();
+    await page.screenshot({ path: 'artifacts/obsidian-import-preview.png', fullPage: true });
+    await page.getByRole('button', { name: '确认导入 1 个私有草稿', exact: true }).click();
+    await expect(page.locator('.studio-notice')).toContainText('Markdown 导入完成');
+    await openImport();
+    const note = async (): Promise<Entry> => {
+      const data = await (await page.request.get('/api/admin/state')).json();
+      const matches = data.entries.filter((entry: Entry) => entry.metadata?.importSource === source);
+      expect(matches).toHaveLength(1);
+      return matches[0];
+    };
+    const first = await note();
+    expect(first.metadata?.importPath).toBe('Geometry/曲率.md');
+    const imagePath = first.body.match(/\/api\/media\/[0-9a-f-]+/)![0];
+    expect((await anonymous.get(imagePath)).status()).toBe(404);
+    await expect(page.locator('.import-media-item img')).toHaveCount(1);
+    await expect.poll(() => page.locator('.import-media-item img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
+    await pickFolder();
+    await expect(page.locator('.import-action')).toHaveText('无变化');
+    writeFileSync(notePath, '# 附件笔记\n\n![[../images/figure.png]]\n\n第二版。');
+    await pickFolder();
+    await expect(page.locator('.import-action')).toHaveText('更新');
+    await page.getByRole('button', { name: '确认导入与更新', exact: true }).click();
+    await expect(page.locator('.studio-notice')).toContainText('Markdown 导入完成');
+    expect((await note()).id).toBe(first.id);
+    expect((await note()).body).toContain('第二版');
+    expect((await (await page.request.get('/api/media')).json()).items).toHaveLength(1);
+    expect((await page.request.put(`/api/entries/${first.id}`, { data: { status: 'published', visibility: 'public' } })).status()).toBe(200);
+    expect((await anonymous.get(imagePath)).status()).toBe(200);
+    await openImport();
+    writeFileSync(notePath, '# 附件笔记\n\n![[../images/figure.png]]\n\n第三版独立草稿。');
+    await pickFolder();
+    await expect(page.locator('.import-action')).toHaveText('需要选择');
+    await page.getByLabel('处理冲突 Geometry/曲率.md').selectOption('replace');
+    await page.getByRole('button',{name:'确认导入与更新',exact:true}).click();
+    await expect(page.locator('.studio-notice')).toContainText('Markdown 导入完成');
+    expect((await note()).body).toContain('第二版');
+    const editor=await(await page.request.get(`/api/workbench/entries/${first.id}`)).json();
+    expect(editor.entry.body).toContain('第三版独立草稿');
+    expect((await anonymous.get(imagePath)).status()).toBe(200);
+    expect((await page.request.put(`/api/entries/${first.id}`, { data: { visibility: 'private' } })).status()).toBe(200);
+    expect((await anonymous.get(imagePath)).status()).toBe(404);
+  } finally {
+    await anonymous.dispose();
+    expect(dirname(resolve(folder))).toBe(resolve(tmpdir()));
+    expect(folder.split(/[\\/]/).at(-1)).toMatch(/^universe-vault-browser-/);
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

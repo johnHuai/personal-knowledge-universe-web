@@ -1,0 +1,31 @@
+import { chromium } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+const base=process.env.PREVIEW_URL || 'http://127.0.0.1:3001';
+const response=await fetch(`${base}/api/state`);
+if(!response.ok)throw new Error(`Public API returned ${response.status}`);
+const state=await response.json();
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:1000}});
+const errors=[];page.on('pageerror',error=>errors.push(error.message));
+await mkdir('artifacts',{recursive:true});
+try {
+  await page.goto(base);
+  await page.locator('.site-header[data-ready="true"]').waitFor();
+  await page.screenshot({path:'artifacts/home-preview.png'});
+  await page.keyboard.press('Control+k');
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.goto(`${base}/about`);
+  await page.locator('.about-author strong').filter({hasText:state.settings.author}).waitFor();
+  await page.screenshot({path:'artifacts/author-preview.png'});
+  await page.goto(`${base}/notes/riemannian-metric`);
+  await page.locator('.reader-prose .katex').first().waitFor();
+  await page.goto(`${base}/studio`);
+  await page.getByRole('heading',{name:/建立你的知识工作室|回到知识工作室/}).waitFor();
+  await page.screenshot({path:'artifacts/studio-preview.png'});
+  const session=await (await fetch(`${base}/api/session`)).json();
+  if(errors.length)throw new Error(errors.join('\n'));
+  const unauthorized=await fetch(`${base}/api/admin/state`);
+  if(unauthorized.status!==401)throw new Error('Anonymous admin access was not rejected');
+  console.log(JSON.stringify({url:base,mode:session.mode||'local',author:state.settings.author,domains:state.domains.length,entries:state.entries.length,firstRun:session.needsSetup,pageErrors:errors.length,checks:['home hydration','search','author identity','KaTeX reader','Studio gate','anonymous admin rejected']},null,2));
+}finally{await browser.close();}
