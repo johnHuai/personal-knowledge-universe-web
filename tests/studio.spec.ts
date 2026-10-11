@@ -14,7 +14,13 @@ test('Knowledge Studio persists editable knowledge and enforces publication boun
   const state = async (admin = false): Promise<UniverseData> => (await page.request.get(admin ? '/api/admin/state' : '/api/state')).json();
   const navigate = async (name: string) => page.getByRole('navigation', { name: '工作室导航' }).getByRole('button', { name, exact: true }).click();
   const saved = async (message: string) => expect(page.locator('.studio-notice[role="status"]')).toContainText(message);
-  const saveForm = async (label: string) => page.locator('form').filter({ has: page.getByLabel(label, { exact: true }) }).getByRole('button', { name: /^(创建|保存修改)$/ }).click();
+  const saveForm = async (label: string) => {
+    const form = page.locator('form').filter({ has: page.getByLabel(label, { exact: true }) });
+    await form.getByRole('button', { name: /^(创建|保存修改)$/ }).click();
+    // Consecutive node saves reuse the same success text. Wait for this save to
+    // close the editor, rather than treating the previous notice as completion.
+    if (label === '标题') await expect(form).toBeHidden();
+  };
   const publishNode = async (title: string) => {
     await navigate('发布中心');
     await page.getByLabel(`选择发布 ${title}`, { exact: true }).check();
