@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -10,13 +10,16 @@ import { parse, stringify } from 'yaml';
 import { createStore } from '../server/store.mjs';
 import { mountExtensionRoutes } from '../server/extensions.mjs';
 import { draftImportStore } from '../server/import.mjs';
+import { unzipSync, strFromU8 } from 'fflate';
+import { createObsidianArchive } from '../scripts/package-obsidian.mjs';
 
 const require=createRequire(import.meta.url);
 const core=require('../plugins/obsidian-knowledge-universe/sync-core.cjs');
-const main=readFileSync(new URL('../plugins/obsidian-knowledge-universe/main.js',import.meta.url),'utf8');
+const archive=unzipSync(await createObsidianArchive());
+const main=strFromU8(archive['knowledge-universe/main.js']);
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4xQAAAAASUVORK5CYII=','base64');
 
-// A small Obsidian API double executes the shipped main.js, including modal creation,
+// A small Obsidian API double executes main.js from the actual release ZIP, including modal creation,
 // Vault writes, settings persistence and requestUrl. It does not open a personal vault.
 async function fixture(t,{saved={},network}={}){
   const modals=[],notices=[],commands=[],persisted=[],requests=[],files=new Map();
@@ -70,10 +73,18 @@ async function fixture(t,{saved={},network}={}){
   };
   const obsidian={Plugin,PluginSettingTab,Setting,Modal,TFile,normalizePath:path=>path,parseYaml:parse,stringifyYaml:stringify,requestUrl,Notice:class{constructor(text){notices.push(text);}}};
   const module={exports:{}};
-  runInNewContext(main,{module,require:name=>name==='obsidian'?obsidian:core,crypto:{subtle:webcrypto.subtle,randomUUID},TextEncoder,URL,Uint8Array,btoa,atob,console});
+  runInNewContext(main,{module,require:name=>{if(name==='obsidian')return obsidian;throw new Error(`Cannot find module '${name}' in Obsidian plugin loader`);},crypto:{subtle:webcrypto.subtle,randomUUID},TextEncoder,URL,Uint8Array,btoa,atob,console});
   const plugin=new module.exports(app);await plugin.onload();plugin.session={access_token:'isolated-access',refresh_token:'isolated-refresh',expiresAt:Date.now()+3600000};plugin.settings.domainId='mathematics';plugin.settings.sourceId='isolated-v04';
   return{plugin,store,put,files,modals,notices,commands,persisted,requests,state};
 }
+
+test('release ZIP loads and registers settings and commands with only the Obsidian host module',async t=>{
+  assert.deepEqual(Object.keys(archive).sort(),['knowledge-universe/README.md','knowledge-universe/main.js','knowledge-universe/manifest.json','knowledge-universe/styles.css']);
+  const manifest=JSON.parse(strFromU8(archive['knowledge-universe/manifest.json']));
+  assert.equal(manifest.id,'knowledge-universe');assert.equal(manifest.version,'0.4.1');
+  const f=await fixture(t);f.plugin.tab.display();
+  assert.deepEqual(f.commands.map(command=>command.id).sort(),['pull','push-active','push-folder','sync-status']);
+});
 
 test('plugin ignore rules cover nested folders, wildcard files, active note and both sync directions',async t=>{
   assert.equal(core.ignored('Math/Drafts/A.md','**/Drafts'),true);

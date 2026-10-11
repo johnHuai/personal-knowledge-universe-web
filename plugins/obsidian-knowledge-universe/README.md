@@ -2,6 +2,8 @@
 
 将 `knowledge-universe` 文件夹放在知识库 `.obsidian/plugins/` 中，在第三方插件设置启用。配置网站 HTTPS 地址、与网页一致的知识库名称，登录管理员并加载默认领域。
 
+0.4.1 修复 0.4.0 的「加载失败」：发布包现在把同步模块合并到 `main.js`，无需运行时加载本地模块。更新时先关闭插件，将 ZIP 内 `knowledge-universe` 文件夹中的文件覆盖到原插件目录，保留原有 `data.json`（连接设置与同步记录）；重启 Obsidian 后启用。不要多嵌套一层文件夹，`manifest.json` 必须直接位于 `.obsidian/plugins/knowledge-universe/`。最低要求 Obsidian 1.5.0。
+
 命令面板提供当前笔记/文件夹推送和网站拉取。所有操作先预览，冲突默认跳过，需要手动采用目标版本。推送只创建网站草稿，发布在 Knowledge Studio 完成。插件通过 `universe_id` 识别重命名；不要复制同一个标识到不同笔记。
 
 每批最多 100 篇、3 MB 文本、50 个附件，PNG/JPEG/WebP/PDF 单个最多 3 MB。文件夹映射在网站导入页保存。首次连接没有共同同步记录时，同名本地笔记需人工检查。拉取只针对同一知识库来源，附件保存至 `Knowledge Universe Assets/`。不自动监视、删除或发布笔记。
