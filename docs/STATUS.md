@@ -2,6 +2,8 @@
 
 ## Obsidian 加载修复（2026-10-11，插件 0.4.1）
 
+- 下载入口补充：根据用户截图，将说明列表中不明显的文字链接改为独立金色「下载 Obsidian 插件」按钮，带下载图标、版本号及安装说明；ZIP 文件名包含版本。界面与点击下载证据保存至 `artifacts/plugin-download-button/`。
+
 - 用户反馈桌面 Obsidian 启用时「Knowledge Universe 加载失败」。只读核对本机安装目录，文件齐全、版本 0.4.0；实际加载器不会以插件目录解析 `require('./sync-core.cjs')`。旧 ZIP 在对应加载约束下复现缺失模块，证据 `artifacts/plugin-load-before.json`。
 - 发布时使用 esbuild 将内部模块合并进 `main.js`，只保留 Obsidian 宿主 API 外部依赖。插件升至 0.4.1，下载入口标注版本，说明覆盖升级并保留 `data.json`。
 - 原同步测试改为执行真正发布 ZIP 内的代码，拒绝额外运行时模块；新增启用、设置页及命令注册回归。插件和同步相关 **14/14**、生产构建、下载与导入备份浏览器检查 **1/1** 通过，证据 `artifacts/plugin-v041-tests.log`、`artifacts/plugin-v041-build.log`、`artifacts/plugin-v041-browser.log`。上线记录保存至 `artifacts/plugin-v041-production.json`（以实际生成的记录为准）。
