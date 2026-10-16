@@ -21,6 +21,7 @@ test('MFA pending sessions keep cookies but cannot read private state; verificat
   [`/auth/v1/factors/${factor}/verify`]:({input})=>input.code==='123456'?json({access_token:jwt('aal2'),refresh_token:'upgraded',expires_in:3600}):json({error_code:'mfa_verification_failed'},422),
  });
  const result=await login();assert.equal(result.data.mfaRequired,true);assert.equal(result.data.authenticated,false);
+ const boot=await request('/api/studio/bootstrap');assert.equal(boot.data.session.mfaRequired,true);assert.equal(boot.data.state,null);assert.ok(!calls.some(call=>call.path==='/rest/v1/rpc/universe_state'));
  assert.equal((await request('/api/admin/state')).status,401);const session=await request('/api/session');assert.equal(session.data.mfaRequired,true);assert.equal(session.headers.getSetCookie().length,0);
  const info=await request('/api/security');assert.equal(info.data.factors[0].id,factor);assert.deepEqual(info.data.sessions,[]);
  assert.equal((await request('/api/security/challenge',{method:'POST',body:{factorId:factor}})).status,200);
@@ -64,6 +65,11 @@ async function fixture(t, overrides = {}) {
     if (path === '/auth/v1/user') return json({ id: 'owner-id', email: ownerEmail, email_confirmed_at: '2026-10-07T00:00:00Z' });
     if (path === '/rest/v1/rpc/is_site_owner') return json(true);
     if (path === '/rest/v1/rpc/universe_state') return json({ state, revision });
+    if (path === '/rest/v1/knowledge_workspace') {
+      const key = new URL(url).searchParams.get('id')?.slice(3);
+      const row = (state.workspace || []).find(row => row.id === key);
+      return json(row ? [{ value: row.value }] : []);
+    }
     if (path === '/rest/v1/rpc/mutate_universe') { mutations = input.changes; revision++; return json(revision); }
     if (path === '/rest/v1/rpc/read_node_by_slug') return json(input.requested_slug === 'known-unlisted' ? { id: 'known', slug: 'known-unlisted', title: 'Unlisted', domain_id: 'mathematics', visibility: 'unlisted', status: 'published', tags: ['tag'] } : null);
     if (path === '/auth/v1/logout') return new Response(null, { status: 204 });
@@ -98,6 +104,45 @@ test('cloud login verifies confirmed user and owner RPC, keeps tokens only in Ht
   assert.ok(calls.some(call => call.path === '/rest/v1/rpc/is_site_owner'));
   assert.equal((await request('/api/admin/state')).status, 200);
   assert.equal((await request('/api/session')).data.authenticated, true);
+});
+
+test('cloud bootstrap performs one fresh identity check and one state read; anonymous bootstrap reads no data', async t => {
+  const { request, login, calls } = await fixture(t);
+  const anonymous = await request('/api/studio/bootstrap?format=chunks');
+  assert.equal(anonymous.data.state, null);assert.equal(calls.length, 0);
+  await login();
+  const before = calls.length;
+  const bootstrap = await request('/api/studio/bootstrap?format=chunks');
+  assert.equal(bootstrap.status, 200);assert.equal(bootstrap.data.session.authenticated, true);assert.ok(bootstrap.data.state.entries.length);
+  assert.deepEqual(calls.slice(before).map(call => call.path).sort(), ['/auth/v1/user', '/rest/v1/rpc/is_site_owner', '/rest/v1/rpc/universe_state'].sort());
+});
+
+test('cloud validates owner and identity concurrently without caching the revocation check', async t => {
+  let releaseUser, ownerStarted = false, userWaitedForOwner = false, revoked = false;
+  const { request, setCookie } = await fixture(t, {
+    '/auth/v1/user': async () => {
+      await new Promise(resolve => { releaseUser = resolve; setTimeout(resolve, 200).unref(); });
+      userWaitedForOwner = ownerStarted;
+      return json({ id: 'owner-id', email_confirmed_at: '2026-10-07' });
+    },
+    '/rest/v1/rpc/is_site_owner': () => { ownerStarted = true; releaseUser?.(); return json(!revoked); },
+  });
+  setCookie('universe_cloud_access=valid-owner-jwt');
+  assert.equal((await request('/api/studio/bootstrap')).data.session.authenticated, true);
+  assert.equal(userWaitedForOwner, true, 'owner check starts while identity lookup is still in progress');
+  revoked = true;
+  assert.equal((await request('/api/studio/bootstrap')).data.session.authenticated, false);
+});
+
+test('cloud preferences use an owner-scoped row read instead of loading all history', async t => {
+  const { request, setCookie, calls, state } = await fixture(t);
+  state.workspace = [{ id: 'preferences', value: { view: 'table', favorites: ['tangent-space'] } }];
+  setCookie('universe_cloud_access=valid-owner-jwt');
+  const result = await request('/api/workbench/preferences');
+  assert.equal(result.status, 200);assert.deepEqual(result.data, state.workspace[0].value);
+  assert.ok(!calls.some(call => call.path === '/rest/v1/rpc/universe_state'));
+  const rowRead = calls.find(call => call.path === '/rest/v1/knowledge_workspace');
+  assert.equal(rowRead.token, 'Bearer valid-owner-jwt');assert.match(rowRead.query, /id=eq.preferences/);
 });
 
 test('cloud public endpoints always use anonymous RLS even when owner cookies are sent', async t => {

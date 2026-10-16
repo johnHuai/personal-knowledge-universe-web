@@ -25,6 +25,24 @@ test('batch operations roll back and trash restoration retains relationships wit
  assert.equal((await request('/api/workbench/trash/tangent-space/restore','POST',{})).status,200);assert.equal(store.get('entries','tangent-space').visibility,'private');assert.equal(store.get('entries','tangent-space').status,'draft');
  for(const relation of before)assert.ok(store.get('relations',relation.id));assert.equal(store.getEditor('tangent-space').entry.body,'unpublished');
 });
+
+test('compact editor responses keep revision history durable and publication still explicit', async t => {
+ const {store,request}=await fixture(t);
+ const entry=store.create('entries',{slug:'private-compact-draft',title:'Compact draft',domainId:'mathematics',type:'note',body:'original',visibility:'private'});
+ const first=await request(`/api/workbench/entries/${entry.id}?history=omit`,'PUT',{baseVersion:0,entry:{body:'changed draft'}});
+ assert.equal(first.status,200);assert.deepEqual(first.data.history,[]);assert.equal(first.data.entry.body,'changed draft');assert.equal(first.data.version,1);
+ const opened=await request(`/api/workbench/entries/${entry.id}?history=omit`);assert.deepEqual(opened.data.history,[]);assert.equal(opened.data.version,1);
+ const history=(await request(`/api/workbench/entries/${entry.id}`)).data.history;assert.equal(history[0].entry.body,'original');
+ const preview=(await request('/api/workbench/publish')).data.items.find(item=>item.id===entry.id);
+ assert.deepEqual(preview.history,[]);assert.equal(preview.version,1);assert.ok(preview.warnings.some(w=>w.includes('私有草稿')));
+ assert.equal((await request('/api/workbench/publish','POST',{ids:[entry.id],versions:{[entry.id]:1}})).status,400);
+ assert.equal((await request(`/api/workbench/entries/${entry.id}?history=omit`,'PUT',{baseVersion:0,entry:{visibility:'public'}})).status,409);
+ const ready=await request(`/api/workbench/entries/${entry.id}?history=omit`,'PUT',{baseVersion:1,entry:{visibility:'unlisted'}});
+ assert.equal(ready.status,200);assert.equal(ready.data.version,2);assert.equal(store.get('entries',entry.id).visibility,'private');assert.equal(store.getPublicEntry(entry.slug),null);
+ assert.equal((await request('/api/workbench/publish','POST',{ids:[entry.id],versions:{[entry.id]:2}})).status,200);
+ assert.equal(store.getPublicEntry(entry.slug).body,'changed draft');assert.equal(store.getPublicEntry(entry.slug).visibility,'unlisted');
+ assert.ok((await request(`/api/workbench/entries/${entry.id}`)).data.history.some(item=>item.entry.body==='original'));
+});
 test('learning is separate from mastery and public curation omits private or unlisted members',async t=>{
  const {store,request}=await fixture(t);const saved=await request('/api/workbench/learning/step-g1','PUT',{status:'completed',mastery:42,resource:'Chapter 1',exercises:'1.2',questions:'Why?',reviewAt:'2026-10-20'});assert.equal(saved.status,200);assert.equal(store.getWorkspace('learning:step-g1').mastery,42);assert.equal(store.get('roadmaps','geometry-path').steps[0].completed,true);
  const secret=store.create('entries',{slug:'curated-secret',title:'secret',domainId:'mathematics',type:'note',status:'published',visibility:'unlisted'});

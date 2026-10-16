@@ -5,7 +5,7 @@ const routePath = Astro.url.pathname.replace(/\/+$/, '') || '/';
 let initialData = null;
 let selectedEntry = null;
 try {
-  initialData = await readPublicState();
+  if (!routePath.startsWith('/studio')) initialData = await readPublicState();
   if (routePath.startsWith('/notes/')) {
     selectedEntry = await readPublicEntry(decodeURIComponent(routePath.slice(7)));
     if (!selectedEntry) Astro.response.status = 404;

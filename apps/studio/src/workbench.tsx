@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Entry, UniverseData } from '@universe/knowledge';
 export type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
-export interface PanelProps { data: UniverseData; run: Run; busy: boolean }
+export interface PanelProps { data: UniverseData; run: Run; busy: boolean; onDraftSaved?: (result: WorkEntry, message?: string) => void }
 export interface Revision { id: string; at: string; reason: string; entry: Entry }
 export interface WorkEntry { entry: Entry; published: Entry | null; version: number; history: Revision[] }
 export interface Preferences { favorites?: string[]; pinned?: string[]; graphLayout?: Record<string, { x: number; y: number }>; [key: string]: unknown }

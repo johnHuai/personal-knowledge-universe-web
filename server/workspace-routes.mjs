@@ -18,12 +18,13 @@ function curation(input, state) {
 }
 export function mountWorkspaceRoutes(app, { store, requireAuth, cloud, mediaDirectory }) {
   const run = (req, callback, write = true) => store.withSnapshot ? store.withSnapshot(req.universeAccessToken, callback, { write }) : write ? store.transaction(() => callback(store)) : callback(store);
+  const editorResponse = (req, editor) => req.query.history === 'omit' ? { ...editor, history: [] } : editor;
   app.get('/api/workspace/:key', requireAuth, async (req, res) => res.json({ value: await store.getWorkspace(req.params.key, req.universeAccessToken) }));
   app.put('/api/workspace/:key', requireAuth, async (req, res) => res.json({ value: await store.setWorkspace(req.params.key, req.body.value, req.universeAccessToken) }));
-  app.get('/api/workbench/entries/:id', requireAuth, async (req, res) => res.json(await store.getEditor(req.params.id, req.universeAccessToken)));
+  app.get('/api/workbench/entries/:id', requireAuth, async (req, res) => res.json(editorResponse(req, await store.getEditor(req.params.id, req.universeAccessToken))));
   app.put('/api/workbench/entries/:id', requireAuth, async (req, res) => {
     if (!Number.isInteger(req.body.baseVersion)) fail('保存草稿时必须提供版本号。');
-    res.json(await store.saveDraft(req.params.id, req.body.entry, { baseVersion: req.body.baseVersion }, req.universeAccessToken));
+    res.json(editorResponse(req, await store.saveDraft(req.params.id, req.body.entry, { baseVersion: req.body.baseVersion }, req.universeAccessToken)));
   });
   app.post('/api/workbench/entries/:id/publish', requireAuth, async (req, res) => res.json(await store.publishDraft(req.params.id, { baseVersion: req.body.baseVersion }, req.universeAccessToken)));
   app.post('/api/workbench/entries/:id/restore', requireAuth, async (req, res) => res.json(await store.restoreVersion(req.params.id, req.body.versionId, req.universeAccessToken)));
@@ -64,15 +65,15 @@ export function mountWorkspaceRoutes(app, { store, requireAuth, cloud, mediaDire
     const mediaIds = new Set(media.map(item => item.id));
     res.json(await run(req, memory => {
       const state = memory.getState(true), byName = new Map(state.entries.flatMap(entry => [[entry.slug.toLowerCase(), entry], [entry.title.toLowerCase(), entry]]));
+      const publicDomains = new Set(memory.getState(false).domains.map(item => item.id));
       return { items: state.entries.filter(entry => entry.status !== 'published' || memory.getWorkspace(`draft:${entry.id}`)).map(entry => {
         const editor = memory.getEditor(entry.id); const warnings = [];
-        const publicDomains = new Set(memory.getState(false).domains.map(item => item.id));
         if (!publicDomains.has(editor.entry.domainId)) warnings.push('所属领域或父级领域尚未公开。');
         if (editor.entry.visibility === 'private') warnings.push('当前是私有草稿，发布前请选择公开或不公开列出。');
         for (const match of editor.entry.body.matchAll(/(?<!!)\[\[([^\]|#]+)(?:[^\]]*)\]\]/g)) { const target = byName.get(match[1].trim().toLowerCase()); if (!target) warnings.push(`失效双链：${match[1]}`); else if (target.status !== 'published' || target.visibility !== 'public' || !publicDomains.has(target.domainId)) warnings.push(`链接目标尚未公开：${match[1]}`); }
         const assets = [...new Set([...editor.entry.body.matchAll(/\/api\/media\/([0-9a-f-]{36})/gi)].map(match => `/api/media/${match[1]}`))];
         for (const asset of assets) if (!mediaIds.has(asset.split('/').at(-1))) warnings.push(`附件不存在：${asset}`);
-        return { id: entry.id, ...editor, warnings: [...new Set(warnings)], assets };
+        return { id: entry.id, ...editor, history: [], warnings: [...new Set(warnings)], assets };
       }) };
     }, false));
   });

@@ -123,11 +123,27 @@ export function createApp({ dbPath = process.env.UNIVERSE_DB || resolve('data/un
   });
   app.get('/api/state', async (req, res) => res.json(await store.getState(false)));
   app.get('/api/entries/:slug', async (req, res) => { const entry = await store.getPublicEntry(req.params.slug.normalize('NFC')); if (!entry) fail('条目不存在或尚未公开。', 404); res.json(entry); });
-  const adminState=async req=>{const state=await store.getState(true,req.universeAccessToken);state.workspace=(state.workspace||[]).filter(row=>!row.id.startsWith('restore-stage:'));return state;};
+  // The editor loads a note's revision history on demand. Shipping every saved
+  // revision and every trashed note during login grows with all past edits.
+  const adminState = async (req, studio = req.query.view === 'studio') => {
+    const state = await store.getState(true, req.universeAccessToken);
+    state.workspace = (state.workspace || []).filter(row => !row.id.startsWith('restore-stage:') && (!studio || !/^(history|trash):/.test(row.id)));
+    return state;
+  };
+  function stateResponse(state, chunked) {
+    if (chunked) {
+      const serialized = stableJSON(state), bytes = Buffer.byteLength(serialized);
+      if (bytes > 1_000_000) return { chunked: true, parts: Math.ceil(bytes / 1_000_000), totalBytes: bytes, revision: stateDigest(state) };
+    }
+    return state;
+  }
+  app.get('/api/studio/bootstrap', async (req, res) => {
+    const authenticated = await sessionValid(req, res);
+    const session = cloud ? cloud.sessionInfo(authenticated, req) : { authenticated, needsSetup: !store.getConfig('password') };
+    res.json({ session, state: authenticated ? stateResponse(await adminState(req, true), req.query.format === 'chunks') : null });
+  });
   app.get('/api/admin/state', requireAuth, async (req, res) => {
-    const state=await adminState(req),bytes=Buffer.byteLength(stableJSON(state));
-    if(req.query.format==='chunks'&&bytes>1_000_000)return res.json({chunked:true,parts:Math.ceil(bytes/1_000_000),totalBytes:bytes,revision:stateDigest(state)});
-    res.json(state);
+    res.json(stateResponse(await adminState(req), req.query.format === 'chunks'));
   });
   app.get('/api/admin/state-chunks/:index',requireAuth,async(req,res)=>{
     const state=await adminState(req);if(req.query.revision!==stateDigest(state))fail('加载期间知识库发生变化，请刷新重试。',409);

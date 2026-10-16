@@ -65,10 +65,19 @@ export function createCloudRuntime({
     res.cookie(REFRESH_COOKIE, session.refresh_token, cookieOptions(req, SESSION_AGE));
   }
   async function validateOwner(token, allowMfa = false) {
-    const user = await request('/auth/v1/user', { token });
+    // Both checks use the same JWT and are independent. Keep checking revocation
+    // on every request, but do not spend two serial cloud round trips on it.
+    const [userResult, ownerResult] = await Promise.allSettled([
+      request('/auth/v1/user', { token }), rpc('is_site_owner', {}, token),
+    ]);
+    // An expired Auth token must retain its 401 so authenticate can refresh it.
+    if (userResult.status === 'rejected') throw userResult.reason;
+    const user = userResult.value;
     if (!user?.id || !user.email_confirmed_at) fail('请先确认管理员邮箱。', 403);
     const pending = user.factors?.some(factor => factor.status === 'verified') && tokenClaims(token).aal !== 'aal2';
-    if (await rpc(pending ? 'is_site_owner_identity' : 'is_site_owner', {}, token) !== true) fail('此账号没有网站管理权限，或此设备会话已被撤销。', 403);
+    if (!pending && ownerResult.status === 'rejected') throw ownerResult.reason;
+    const owner = pending ? await rpc('is_site_owner_identity', {}, token) : ownerResult.value;
+    if (owner !== true) fail('此账号没有网站管理权限，或此设备会话已被撤销。', 403);
     if (pending && !allowMfa) { const error = new ValidationError('请完成双因素认证后再进入工作室。', 403); error.mfaRequired = true; throw error; }
     return user;
   }
@@ -203,7 +212,15 @@ export function createCloudRuntime({
     update(collection, id, input, token) { return withSnapshot(token, memory => memory.update(collection, id, input)); },
     remove(collection, id, token) { return withSnapshot(token, memory => memory.remove(collection, id)); },
     updateSettings(input, token) { return withSnapshot(token, memory => memory.updateSettings(input)); },
-    getWorkspace(key, token) { return withSnapshot(token, memory => memory.getWorkspace(key), { write: false }); },
+    async getWorkspace(key, token) {
+      if (!token) fail('请先登录 Knowledge Studio。', 401);
+      if (typeof key !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{N}:_.-]{0,239}$/u.test(key)) fail('工作区标识无效。');
+      // Preferences and single workspace settings do not need all notes and
+      // their complete revision history. This table keeps the same owner RLS.
+      const rows = await request(`/rest/v1/knowledge_workspace?select=value&id=eq.${encodeURIComponent(key)}&limit=1`, { token });
+      if (!Array.isArray(rows)) fail('云端工作区数据格式无效。', 502);
+      return rows[0]?.value ?? null;
+    },
     setWorkspace(key, value, token) { return withSnapshot(token, memory => memory.setWorkspace(key, value)); },
     listWorkspace(prefix, token) { return withSnapshot(token, memory => memory.listWorkspace(prefix), { write: false }); },
     getEditor(id, token) { return withSnapshot(token, memory => memory.getEditor(id), { write: false }); },

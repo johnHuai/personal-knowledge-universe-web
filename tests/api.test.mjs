@@ -35,6 +35,50 @@ test('large owner state loads in bounded authenticated chunks without temporary 
  store.updateSettings({author:'Changed during loading'});assert.equal((await request(`/api/admin/state-chunks/0?revision=${manifest.revision}`)).status,409);
 });
 
+test('studio bootstrap authenticates before loading and omits archives without discarding them', async t => {
+  const { request, store } = await fixture(t);
+  store.saveDraft('tangent-space', { body: 'unsaved public version stays separate' });
+  const history = Array.from({ length: 30 }, (_, index) => ({ id: `old-${index}`, entry: { body: '历史'.repeat(10000) } }));
+  store.setWorkspace('history:tangent-space', history);
+  store.setWorkspace('trash:old-note', { body: 'deleted notes stay recoverable' });
+  store.setWorkspace('restore-stage:pending', { payload: 'staged bytes' });
+  store.setWorkspace('preferences', { view: 'list' });
+  const anonymous = await request('/api/studio/bootstrap?format=chunks', { auth: false });
+  assert.equal(anonymous.status, 200);
+  assert.equal(anonymous.data.session.authenticated, false);
+  assert.equal(anonymous.data.state, null);
+  const bootstrap = await request('/api/studio/bootstrap?format=chunks');
+  assert.equal(bootstrap.data.session.authenticated, true);
+  const studio = bootstrap.data.state;
+  assert.equal(studio.chunked, undefined, 'login must not download archived note revisions');
+  assert.ok(studio.entries.some(entry => entry.id === 'tangent-space'));
+  assert.equal(studio.workspace.find(row => row.id === 'draft:tangent-space').value.entry.body, 'unsaved public version stays separate');
+  assert.deepEqual(studio.workspace.find(row => row.id === 'preferences').value, { view: 'list' });
+  assert.ok(!studio.workspace.some(row => /^(history|trash|restore-stage):/.test(row.id)));
+  assert.deepEqual((await request('/api/admin/state?view=studio')).data, studio);
+  const full = (await request('/api/admin/state')).data;
+  assert.equal(full.workspace.find(row => row.id === 'history:tangent-space').value.length, 30);
+  assert.ok(full.workspace.some(row => row.id === 'trash:old-note'));
+  assert.ok(Buffer.byteLength(JSON.stringify(studio)) < Buffer.byteLength(JSON.stringify(full)) / 5);
+});
+
+test('studio chunk manifests and chunks use the same compact view and reject mismatched revisions', async t => {
+  const { request, store } = await fixture(t);
+  for (let index = 0; index < 2; index++) store.create('entries', { title: `Long note ${index}`, slug: `large-studio-note-${index}`, type: 'note', domainId: 'mathematics', body: '长'.repeat(180000) });
+  store.setWorkspace('history:large-studio-note', [{ body: 'history must not enter login chunks' }]);
+  const { session, state: manifest } = (await request('/api/studio/bootstrap?format=chunks')).data;
+  assert.equal(session.authenticated, true);
+  assert.equal(manifest.chunked, true);
+  const parts = await Promise.all(Array.from({ length: manifest.parts }, (_, index) => request(`/api/admin/state-chunks/${index}?view=studio&revision=${manifest.revision}`)));
+  assert.ok(parts.every(part => part.status === 200));
+  const bytes = Buffer.concat(parts.map(part => Buffer.from(part.data.base64, 'base64')));
+  assert.equal(bytes.length, manifest.totalBytes);
+  const state = JSON.parse(bytes);
+  assert.equal(state.entries.find(entry => entry.slug === 'large-studio-note-0').body.length, 180000);
+  assert.ok(!state.workspace.some(row => row.id.startsWith('history:')));
+  assert.equal((await request(`/api/admin/state-chunks/0?revision=${manifest.revision}`)).status, 409);
+});
+
 test('first-run setup is local, one-time, scrypt-backed, and sessions are HttpOnly', async t => {
   const { request, store, base, setCookie } = await fixture(t, false);
   assert.deepEqual((await request('/api/session')).data, { authenticated: false, needsSetup: true });

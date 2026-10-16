@@ -1,7 +1,8 @@
 import { Children, cloneElement, isValidElement, useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowDown, ArrowUp, BookOpen, Check, ChevronRight, Eye, FileText, GitBranch, GripVertical, LayoutDashboard, LogOut, Network, Plus, Save, Settings as SettingsIcon, Trash2, Upload, X } from 'lucide-react';
-import { getSession, getUniverse, mutate } from '@universe/knowledge/api';
+import { getSession, getStudioBootstrap, getUniverse, mutate } from '@universe/knowledge/api';
+import type { WorkEntry } from './workbench';
 import type { ContentTypeDef, Domain, Entry, Relation, RelationTypeDef, Roadmap, Session, Settings, UniverseData } from '@universe/knowledge';
 import { domainTemplates, getDomainTemplate } from '@universe/knowledge';
 import Markdown from '@universe/ui/markdown';
@@ -74,14 +75,14 @@ export default function Studio({ onRefresh }: { onRefresh: () => Promise<void> |
   }, []);
   const navigate = (next: Section) => { if (!window.dispatchEvent(new Event('universe:before-navigate', { cancelable: true }))) return; setSection(next); setEntryToEdit(null); setNotice(''); setError(''); };
   const load = useCallback(async () => {
-    const current = await getSession();
-    setSession(current);
-    setData(current.authenticated && !(current as Session & { mfaRequired?: boolean }).mfaRequired ? await getUniverse(true) : null);
+    const result = await getStudioBootstrap();
+    setSession(result.session);
+    setData(result.state);
   }, []);
   useEffect(() => { load().catch(e => setError(e.message)); }, [load]);
   const run: Run = async (action, message) => {
     setBusy(true); setError(''); setNotice('');
-    try { await action(); await load(); await onRefresh(); setNotice(message); return true; }
+    try { await action(); setData(await getUniverse(true)); setNotice(message); void Promise.resolve(onRefresh()).catch(() => {}); return true; }
     catch (e) {
       setError(e instanceof Error ? e.message : '操作失败，请重试。');
       const current = await getSession().catch(() => null);
@@ -90,13 +91,37 @@ export default function Studio({ onRefresh }: { onRefresh: () => Promise<void> |
     }
     finally { setBusy(false); }
   };
+  const onDraftSaved = useCallback((result: WorkEntry, message?: string) => {
+    setData(previous => {
+      if (!previous) return previous;
+      const entry = result.published || result.entry;
+      const exists = previous.entries.some(item => item.id === entry.id);
+      return { ...previous,
+        entries: exists ? previous.entries.map(item => item.id === entry.id ? entry : item) : [...previous.entries, entry],
+        workspace: [...(previous.workspace || []).filter(row => row.id !== `draft:${entry.id}`), { id: `draft:${entry.id}`, value: { entry: result.entry }, version: result.version, updatedAt: result.entry.updatedAt }],
+      };
+    });
+    if (message) setNotice(message);
+  }, []);
   const authenticate = async (event: FormEvent) => {
     event.preventDefault();
     const cloud = session?.mode === 'supabase';
     const setup = !cloud && session?.needsSetup;
-    if (await run(() => mutate(setup ? '/setup' : '/login', 'POST', cloud ? { email: email.trim(), password } : { password }), setup ? '工作室已创建。现在可以管理你的知识宇宙。' : '欢迎回来。')) {
-      setPassword('');
-    }
+    setBusy(true); setError('');
+    try {
+      const current = await mutate<Session & { mfaRequired?: boolean }>(setup ? '/setup' : '/login', 'POST', cloud ? { email: email.trim(), password } : { password });
+      setSession(current); setPassword('');
+      if (current.authenticated && !current.mfaRequired) setData(await getUniverse(true));
+      setNotice(setup ? '工作室已创建。现在可以管理你的知识宇宙。' : '欢迎回来。');
+    } catch (e) { setError(e instanceof Error ? e.message : '登录失败，请重试。'); }
+    finally { setBusy(false); }
+  };
+  const logout = async () => {
+    if (!window.dispatchEvent(new Event('universe:before-navigate', { cancelable: true }))) return;
+    setBusy(true);
+    try { const current = await mutate<Session>('/logout', 'POST'); setData(null); setSession(current); setNotice(''); setSection('dashboard'); }
+    catch (e) { setError(e instanceof Error ? e.message : '退出失败，请重试。'); }
+    finally { setBusy(false); }
   };
   if (forgot || recoveryToken) return <RecoveryGate token={recoveryToken || undefined} onDone={() => { setForgot(false); setRecoveryToken(''); }} />;
   if (!session) return <div className="studio-gate"><span className="eyebrow">KNOWLEDGE STUDIO</span><h1>正在打开工作室</h1>{error ? <><p role="alert" className="studio-alert">{error}</p><button className="button" onClick={() => { setError(''); void load().catch(e => setError(e.message)); }}>重新连接</button></> : <p>正在检查登录状态…</p>}</div>;
@@ -113,11 +138,11 @@ export default function Studio({ onRefresh }: { onRefresh: () => Promise<void> |
     </form>{session.mode === 'supabase' && <p className="studio-help">仅站点管理员可登录，不开放注册。忘记密码时可通过管理员邮箱找回。</p>}<a href="/" className="studio-return">返回公开首页</a>
   </div>;
   if (!data) return <div className="studio-gate"><p>{error || '正在加载知识库…'}</p><button className="button" onClick={() => void load().catch(e => setError(e.message))}>重新加载</button></div>;
-  const props = { data, run, busy };
+  const props = { data, run, busy, onDraftSaved };
   return <div className="studio-shell">
     <aside className="studio-sidebar"><a className="studio-brand" href="/"><Network size={23} strokeWidth={1.2} /><span>Knowledge Studio<small>让知识持续生长</small></span></a>
       <span className="studio-nav-label">WORKSPACE</span><nav aria-label="工作室导航">{navigation.map(item => <button key={item.id} aria-current={section === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><item.icon size={17} strokeWidth={1.5} />{item.title}</button>)}</nav>
-      <div className="studio-sidebar-bottom"><a href="/" className="studio-sidebar-link"><Eye size={16} />查看公开网站</a><button disabled={busy} onClick={() => { if (window.dispatchEvent(new Event('universe:before-navigate', { cancelable: true }))) void run(() => mutate('/logout', 'POST'), '已退出。'); }}><LogOut size={16} />退出登录</button></div>
+      <div className="studio-sidebar-bottom"><a href="/" className="studio-sidebar-link"><Eye size={16} />查看公开网站</a><button disabled={busy} onClick={() => void logout()}><LogOut size={16} />退出登录</button></div>
     </aside>
     <section className="studio-main"><div className="studio-topline"><span>KNOWLEDGE / {navigation.find(item => item.id === section)?.title}</span><span className="studio-private"><span />私人工作室</span></div>
       {error && <div role="alert" className="studio-alert">{error}<button aria-label="关闭错误提示" onClick={() => setError('')}><X size={16} /></button></div>}
