@@ -101,7 +101,7 @@ test('domain templates, visual connections, and dragged roadmap steps persist', 
 
 test('cloud gate only offers login and recovery, even with stale signup capability', async ({ page }) => {
   const requests: { email: string; password: string }[] = [];
-  await page.route('**/api/session', route => route.fulfill({ json: { authenticated: false, needsSetup: false, mode: 'supabase', canSignup: true } }));
+  await page.route('**/api/studio/bootstrap?format=chunks', route => route.fulfill({ json: { session: { authenticated: false, needsSetup: false, mode: 'supabase', canSignup: true }, state: null } }));
   await page.route('**/api/login', async route => {
     requests.push(route.request().postDataJSON());
     await route.fulfill({ status: 403, json: { error: '该账号尚未被授予管理权限。' } });

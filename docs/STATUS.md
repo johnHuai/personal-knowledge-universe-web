@@ -9,6 +9,8 @@
 - 线上只读数据量检查：37 个节点，正文 1,391,819 bytes；一篇笔记历史累计 805,793 bytes。未修改、发布或删除任何真实笔记。
 - 全部后端测试 83/83 通过；生产构建通过。日志：`artifacts/studio-performance-tests.log`、`artifacts/studio-performance-build.log`。浏览器新增长公式笔记、登录请求、慢保存排队、切换笔记恢复与可见性发布回归；最终结果与上线记录见本轮验收补记。
 - 限制：云端写入仍沿用完整快照和原子版本检查；网速及云端响应仍影响保存完成时间。没有绕过管理员认证、MFA、私有内容边界或版本冲突检查。
+- 同机浏览器基准：11,552 字符、180 个公式、相同 18 字输入；输入至下一帧中位耗时由 240.6 ms 降至 6.5 ms，最大值由 354.2 ms 降至 19.3 ms。证据：`artifacts/studio-performance/before.json`、`after.json`；这是隔离本地测量，不代表各网络环境下的登录耗时。
+- 首轮 Linux CI：后端和构建通过，浏览器 21/22 通过，含全部五项新增回归；剩余旧云登录测试仍模拟 `/api/session`，已更新为新的 bootstrap 返回结构，认证拒绝和无注册入口断言保留。重新检查结果：`artifacts/studio-performance/ci.json`；正式站验收：`artifacts/studio-performance/production-verification.json`（以实际生成记录为准）。本机完整回归曾出现测试文件 ENOENT/SQLite I/O 错误，未据此宣称完整本地通过。
 
 ## Obsidian 加载修复（2026-10-11，插件 0.4.1）
 
