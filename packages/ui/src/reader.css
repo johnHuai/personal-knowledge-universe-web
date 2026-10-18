@@ -85,6 +85,14 @@
 .reader-related-group a > svg { flex-shrink: 0; margin-top: 4px; }
 .reader-related-group a:hover { color: var(--accent, #b2cfee); }
 .reader-connections-empty { color: var(--muted, #96a1b2); font-size: 11px; line-height: 1.9; }
+.reader-note-knowledge { margin: 32px 0; padding: 21px 23px; border: 1px solid var(--line, #283241); border-radius: 5px; }
+.reader-note-knowledge .reader-related-group { margin: 0; }
+.reader-note-knowledge h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: 15px; font-weight: 500; }
+.reader-note-knowledge h2 > span { margin-left: auto; color: var(--muted, #96a1b2); font-size: 11px; }
+.reader-note-knowledge .reader-related-group a { gap: 12px; font-size: 13px; padding: 5px 0; }
+.reader-note-knowledge .reader-related-type { flex-shrink: 0; color: var(--muted, #96a1b2); font-size: 11px; padding-top: 2px; }
+.reader-note-knowledge > p { margin: 15px 0 0; color: var(--muted, #96a1b2); font-size: 12px; line-height: 1.8; }
+.reader-source-notes { margin-top: 0; }
 .reader-metadata { margin-top: 42px; padding: 23px; border: 1px solid var(--line, #283241); border-radius: 5px; }
 .reader-metadata h2 { font-size: 13px; font-weight: 500; margin: 0 0 18px; }
 .reader-metadata dl { margin: 0; font-size: 12px; line-height: 1.8; }

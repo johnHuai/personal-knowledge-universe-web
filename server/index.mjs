@@ -9,6 +9,7 @@ import { mountWorkspaceRoutes } from './workspace-routes.mjs';
 import { mountExtensionRoutes } from './extensions.mjs';
 import { mountRestoreRoutes } from './restore-jobs.mjs';
 import { mountNextRoutes } from './next-routes.mjs';
+import { mountExtractionRoutes } from './extraction-routes.mjs';
 import { stateDigest,stableJSON } from './backup.mjs';
 import { mountOperationsRoutes } from './operations.mjs';
 
@@ -161,6 +162,7 @@ export function createApp({ dbPath = process.env.UNIVERSE_DB || resolve('data/un
   mountExtensionRoutes(app, { store, requireAuth, sessionValid, cloud, mediaDirectory });
   mountRestoreRoutes(app, {store,requireAuth,mediaDirectory});
   mountNextRoutes(app,{store,requireAuth,mediaDirectory});
+  mountExtractionRoutes(app,{store,requireAuth});
   const operations=mountOperationsRoutes(app,{store,requireAuth,mediaDirectory});
   app.get('/api/export', requireAuth, async (req, res) => {
     res.setHeader('Content-Disposition', 'attachment; filename="knowledge-universe.json"');

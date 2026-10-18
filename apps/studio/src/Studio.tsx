@@ -18,16 +18,18 @@ import { MfaGate } from './SecurityPanel';
 import OperationsPanel from './OperationsPanel';
 import SitePanel from './SitePanel';
 import ResearchPanel from './ResearchPanel';
+import ExtractionPanel from './ExtractionPanel';
 import { DiagnosticsPanel, InboxPanel, PrivateSearch, RenameImpact } from './KnowledgeTools';
 import './studio.css';
 
-type Section = 'dashboard' | 'domains' | 'nodes' | 'relations' | 'graph' | 'roadmaps' | 'integrations' | 'settings' | 'publish' | 'trash' | 'learning' | 'curation' | 'site' | 'research' | 'diagnostics' | 'inbox' | 'search' | 'operations';
+type Section = 'dashboard' | 'domains' | 'nodes' | 'relations' | 'graph' | 'roadmaps' | 'integrations' | 'settings' | 'publish' | 'trash' | 'learning' | 'curation' | 'site' | 'research' | 'diagnostics' | 'inbox' | 'search' | 'operations' | 'extraction';
 type Run = (action: () => Promise<unknown>, message: string) => Promise<boolean>;
 interface PanelProps { data: UniverseData; run: Run; busy: boolean }
 const levelOptions = [['foundation', '基础'], ['undergraduate', '本科'], ['graduate', '研究生'], ['advanced', '进阶'], ['research', '研究'], ['frontier', '前沿']];
 const navigation: { id: Section; title: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', title: '总览', icon: LayoutDashboard }, { id: 'domains', title: '知识领域', icon: BookOpen },
   { id: 'nodes', title: '知识节点', icon: FileText }, { id: 'relations', title: '知识关系', icon: Network },
+  { id: 'extraction', title: '知识提取', icon: GitBranch },
   { id: 'publish', title: '发布中心', icon: Upload }, { id: 'trash', title: '回收站', icon: Trash2 },
   { id: 'graph', title: '图谱编辑', icon: Network },
   { id: 'roadmaps', title: '学习路线', icon: GitBranch }, { id: 'learning', title: '学习与复习', icon: BookOpen }, { id: 'curation', title: '领域编排与专题', icon: LayoutDashboard }, { id: 'integrations', title: '导入与备份', icon: Upload },
@@ -67,11 +69,18 @@ export default function Studio({ onRefresh }: { onRefresh: () => Promise<void> |
   const [forgot, setForgot] = useState(false);
   const [recoveryToken, setRecoveryToken] = useState('');
   const [importedIds, setImportedIds] = useState<string[]>([]);
+  const [extractionIds, setExtractionIds] = useState<string[]>([]);
   useEffect(() => {
     const hash = new URLSearchParams(window.location.hash.slice(1));
     if (hash.get('type') === 'recovery' && hash.get('access_token')) { setRecoveryToken(hash.get('access_token')!); history.replaceState(null, '', location.pathname + location.search); }
     const imported = (event: Event) => { const ids = (event as CustomEvent<{ entryIds: string[] }>).detail?.entryIds || []; setImportedIds(ids); setSection('nodes'); setEntryToEdit(null); };
-    window.addEventListener('universe:imported', imported); return () => window.removeEventListener('universe:imported', imported);
+    const extract = (event: Event) => {
+      if (!window.dispatchEvent(new Event('universe:before-navigate', { cancelable: true }))) return;
+      setExtractionIds((event as CustomEvent<{ entryIds: string[] }>).detail?.entryIds || []);
+      setSection('extraction'); setEntryToEdit(null); setNotice(''); setError('');
+    };
+    window.addEventListener('universe:imported', imported); window.addEventListener('universe:extract', extract);
+    return () => { window.removeEventListener('universe:imported', imported); window.removeEventListener('universe:extract', extract); };
   }, []);
   const navigate = (next: Section) => { if (!window.dispatchEvent(new Event('universe:before-navigate', { cancelable: true }))) return; setSection(next); setEntryToEdit(null); setNotice(''); setError(''); };
   const load = useCallback(async () => {
@@ -150,6 +159,7 @@ export default function Studio({ onRefresh }: { onRefresh: () => Promise<void> |
       {section === 'dashboard' && <><Dashboard data={data} navigate={navigate} /><ContinueLearning data={data} onContinue={() => navigate('learning')} /></>}
       {section === 'domains' && <DomainManager {...props} initialDomainId={domainToEdit} />}
       {section === 'nodes' && <NodeWorkspace {...props} initialEntryId={entryToEdit} importedIds={importedIds} />}
+      {section === 'extraction' && <ExtractionPanel {...props} initialEntryIds={extractionIds} onNavigate={navigate} onEdit={id => { setEntryToEdit(id); setSection('nodes'); }} />}
       {section === 'publish' && <PublishPanel {...props} />}
       {section === 'trash' && <TrashPanel {...props} />}
       {section === 'learning' && <LearningPanel {...props} />}

@@ -99,6 +99,7 @@ export default function ImportPanel({ data, run, busy }: Props) {
   return <>
     <div className="studio-panel-title"><div><span className="eyebrow">IMPORT & EXPORT</span><h2>让现有知识进入宇宙</h2></div></div>
     <p className="studio-intro">从 Obsidian 知识库导入笔记、图片和双向链接，保留原有文件夹路径。</p>
+    <p className="studio-help">导入完成后，可从“知识提取”批量识别定义、概念与定理，再生成图谱和学习路线。原笔记会保留，提取结果由你检查后保存。</p>
     <section className="studio-card"><h3>导入 Markdown 与 Obsidian</h3><p className="studio-help">选择文件或知识库文件夹，先分析再确认。文件路径、universe_id 和原文指纹用于识别重复导入与重命名；无法确定的文件需要选择。网页导入保留本地原文件；原生插件可在预览后双向同步。</p>
       <div className="studio-form-grid">
         <label className="studio-field"><span>知识库名称（重复导入时保持一致）</span><input aria-label="知识库名称（重复导入时保持一致）" maxLength={120} value={sourceId} onChange={e => setSourceId(e.target.value)} disabled={busy} /></label>

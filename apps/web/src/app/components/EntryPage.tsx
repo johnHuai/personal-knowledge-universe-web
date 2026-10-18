@@ -11,8 +11,10 @@ import ReadingPosition from './ReadingPosition';
 
 
 const maturityLabels: Record<string, string> = { seed: '萌芽笔记', growing: '持续生长', evergreen: '常青知识' };
-const typeLabels: Record<string, string> = { note: '笔记', concept: '概念', definition: '定义', theorem: '定理', lemma: '引理', proposition: '命题', conjecture: '猜想', problem: '问题', article: '文章', book: '书籍', paper: '论文', project: '项目', resource: '资源', course: '课程', person: '人物', topic: '专题', roadmap: '学习路线' };
+const typeLabels: Record<string, string> = { note: '笔记', concept: '概念', definition: '定义', theorem: '定理', lemma: '引理', proposition: '命题', corollary: '推论', conjecture: '猜想', problem: '问题', article: '文章', book: '书籍', paper: '论文', project: '项目', resource: '资源', course: '课程', person: '人物', topic: '专题', roadmap: '学习路线' };
 const prerequisiteTypes = new Set(['prerequisite', 'prerequisites', 'depends_on', 'depends-on', 'depends on']);
+const sourceNoteTypes = new Set(['note', 'article']);
+const containedKnowledgeTypes = new Set(['concept', 'definition', 'theorem', 'lemma', 'proposition', 'corollary', 'conjecture', 'problem']);
 
 function validExternalUrl(value: string): string | null {
   try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; }
@@ -23,10 +25,11 @@ function formatDate(value: string) {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Shanghai' }).format(date);
 }
 
-function EntryLinks({ title, entries, icon = false }: { title: string; entries: Entry[]; icon?: boolean }) {
+function EntryLinks({ title, entries, icon = false, level = 3, typeNames }: { title: string; entries: Entry[]; icon?: boolean; level?: 2 | 3; typeNames?: Record<string, string> }) {
   if (!entries.length) return null;
-  return <section className="reader-related-group"><h3>{icon && <Link2 size={13} aria-hidden="true" />}{title}<span>{entries.length}</span></h3>
-    <ul>{entries.map(entry => <li key={entry.id}><Link to={`/notes/${encodeURIComponent(entry.slug)}`}><span>{entry.title}</span><ArrowUpRight size={13} aria-hidden="true" /></Link></li>)}</ul>
+  const Heading = level === 2 ? 'h2' : 'h3';
+  return <section className="reader-related-group"><Heading>{icon && <Link2 size={13} aria-hidden="true" />}{title}<span>{entries.length}</span></Heading>
+    <ul>{entries.map(entry => <li key={entry.id}><Link to={`/notes/${encodeURIComponent(entry.slug)}`}><span>{entry.title}</span>{typeNames && <small className="reader-related-type">{typeNames[entry.type] || entry.type}</small>}<ArrowUpRight size={13} aria-hidden="true" /></Link></li>)}</ul>
   </section>;
 }
 
@@ -86,6 +89,22 @@ export default function EntryPage({ data, initialEntry, preview = false }: { dat
   useEffect(() => { if (entry) document.title = `${entry.title} · ${data.settings.title}`; }, [entry, data.settings.title]);
   const publicEntries = useMemo(() => data.entries.filter(item => item.status === 'published' && item.visibility === 'public'), [data.entries]);
   const allEntries = useMemo(() => entry && !publicEntries.some(item => item.id === entry.id) ? [...publicEntries, entry] : publicEntries, [publicEntries, entry]);
+  const noteKnowledge = useMemo(() => {
+    const byId = new Map(publicEntries.map(item => [item.id, item]));
+    const contained = new Map<string, Entry>();
+    const sources = new Map<string, Entry>();
+    // Provenance metadata is private. Reader links use only the public catalog and public relations.
+    if (entry && byId.has(entry.id)) data.relations.forEach(relation => {
+      if (relation.type.toLowerCase() !== 'contains') return;
+      const source = byId.get(relation.sourceId);
+      const target = byId.get(relation.targetId);
+      if (!source || !target || source.id === target.id || !sourceNoteTypes.has(source.type) || !containedKnowledgeTypes.has(target.type)) return;
+      if (source.id === entry.id) contained.set(target.id, target);
+      if (target.id === entry.id) sources.set(source.id, source);
+    });
+    return { contained: [...contained.values()], sources: [...sources.values()] };
+  }, [entry, publicEntries, data.relations]);
+  const knowledgeTypeNames = useMemo(() => ({ ...typeLabels, ...Object.fromEntries(data.contentTypes.map(type => [type.id, type.label])) }), [data.contentTypes]);
   const connections = useMemo(() => {
     if (!entry) return { prerequisites: [], outgoing: [], backlinks: [] };
     const byId = new Map(allEntries.map(item => [item.id, item]));
@@ -146,10 +165,12 @@ export default function EntryPage({ data, initialEntry, preview = false }: { dat
           {!!entry.tags.length && <ul className="reader-tags" aria-label="标签">{entry.tags.map(tag => <li key={tag}>#{tag}</li>)}</ul>}
           {projectUrl && <a className="reader-project-link" href={projectUrl} target="_blank" rel="noopener noreferrer">{entry.type === 'project' ? '访问项目' : '访问原始资源'}<ArrowUpRight size={15} aria-hidden="true" /></a>}
         </header>
+        {noteKnowledge.sources.length > 0 && <div className="reader-note-knowledge reader-source-notes"><EntryLinks title="来源笔记" entries={noteKnowledge.sources} level={2} icon /></div>}
         {!!headings.length && <details className="reader-mobile-toc"><summary>本页目录 · {headings.length} 节</summary><nav aria-label="本页目录">{headings.map(heading => <a key={heading.id} href={`#${heading.id}`} style={{ paddingInlineStart: `${Math.min(heading.level - 1, 3) * 12}px` }}>{heading.title}</a>)}</nav></details>}
         <AcademicContents entry={entry} entries={allEntries} data={data} position="before"/>
         {entry.body ? <Markdown content={entry.body} entries={allEntries} entrySlug={entry.slug} macros={data.site?.mathMacros} aliases={data.aliases?.entries}/> : <p className="reader-empty-content">这页知识正在整理，正文即将补充。可以通过右侧的知识联系继续探索。</p>}
         <AcademicContents entry={entry} entries={allEntries} data={data} position="after"/>
+        {noteKnowledge.contained.length > 0 && <div className="reader-note-knowledge"><EntryLinks title="本文知识条目" entries={noteKnowledge.contained} level={2} typeNames={knowledgeTypeNames}/><p>在独立页面阅读定义、概念与定理，也可以继续在原文中查看上下文。</p></div>}
         {entry.type==='project'&&<ProjectPortfolio entry={entry} entries={allEntries}/>}
         <ReadingSequence data={data} entryId={entry.id}/>
         {!!metadataFields.length && <section className="reader-metadata"><h2>补充信息</h2><dl>{metadataFields.map(([key, value]) => {
